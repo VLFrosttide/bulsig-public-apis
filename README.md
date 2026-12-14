@@ -15,10 +15,14 @@ office issues, and receive the documents the office attaches.
 
 ### Documentation
 
+- **Rendered API reference:** <https://vlfrosttide.github.io/bulsig-public-apis/>
 - [Broker API guide](guides/broker-api-v1.md)
 - [OpenAPI 3 contract](openapi/broker-api-v1.yaml)
 - [Postman collection](postman/bulsig-broker-api.postman_collection.json)
 - [Examples](examples/)
+
+The `main` branch publishes the Redoc site and validates the OpenAPI contract
+on every push and pull request.
 
 ### Quick start
 
