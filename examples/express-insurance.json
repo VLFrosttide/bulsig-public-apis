@@ -1,0 +1,26 @@
+{
+  "orderType": "express",
+  "carNumber": "CB1234AB",
+  "blancNumber": 174505,
+  "duration": "1 месец",
+  "vehicleType": "Automobile",
+  "startDate": "2026-12-15",
+  "clientName": "Ivan Ivanov",
+  "address": "Sofia, Vitosha 12",
+  "country": "TR",
+  "chassisNumber": "WVWZZZ1JZ3W386752",
+  "carBrand": "BMW",
+  "carModel": "X1",
+  "color": "ЧЕРЕН",
+  "vehicleKind": "Лек автомобил до 120 Kw",
+  "engineCapacity": "1798",
+  "seats": "5",
+  "alarm": "Да",
+  "documents": [
+    {
+      "filename": "request.pdf",
+      "mimeType": "application/pdf",
+      "base64": "JVBERi0xLjQKJcTl8uXrCg=="
+    }
+  ]
+}

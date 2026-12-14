@@ -1,0 +1,16 @@
+{
+  "orderType": "standard",
+  "carNumber": "CB1234AB",
+  "blancNumber": 174505,
+  "duration": "1 месец",
+  "vehicleType": "Automobile",
+  "startDate": "2026-12-15",
+  "message": "Optional note to the office",
+  "documents": [
+    {
+      "filename": "request.pdf",
+      "mimeType": "application/pdf",
+      "base64": "JVBERi0xLjQKJcTl8uXrCg=="
+    }
+  ]
+}

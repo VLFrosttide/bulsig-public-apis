@@ -1,0 +1,67 @@
+{
+  "info": {
+    "name": "Bulsig Broker API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Bulsig broker API v1. Set baseUrl and apiKey in the collection variables. Register the client IP before using the key."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://your-server.example" },
+    { "key": "apiKey", "value": "brapi_replace_me" }
+  ],
+  "item": [
+    {
+      "name": "Identity",
+      "item": [
+        { "name": "IP probe (public)", "request": { "method": "GET", "url": "{{baseUrl}}/api/broker/v1/ip" } },
+        { "name": "Me", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/me" } }
+      ]
+    },
+    {
+      "name": "Reference",
+      "item": [
+        { "name": "Order types", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/order-types" } },
+        { "name": "Vehicle data", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/order-types/vehicle-data" } },
+        { "name": "Blancs", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/blancs" } }
+      ]
+    },
+    {
+      "name": "Insurance cards",
+      "item": [
+        {
+          "name": "Create standard card",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKey}}" },
+              { "key": "Idempotency-Key", "value": "order-2026-12-14-0001" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"orderType\": \"standard\",\n  \"carNumber\": \"CB1234AB\",\n  \"blancNumber\": 174505,\n  \"duration\": \"1 месец\",\n  \"vehicleType\": \"Automobile\",\n  \"startDate\": \"2026-12-15\",\n  \"documents\": [\n    { \"filename\": \"request.pdf\", \"mimeType\": \"application/pdf\", \"base64\": \"...\" }\n  ]\n}" },
+            "url": "{{baseUrl}}/api/broker/v1/insurance-requests"
+          }
+        },
+        { "name": "List cards", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/insurance-requests" } },
+        { "name": "Get card", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/insurance-requests/42" } }
+      ]
+    },
+    {
+      "name": "Annulment cards",
+      "item": [
+        {
+          "name": "Create annulment card",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKey}}" },
+              { "key": "Idempotency-Key", "value": "annul-2026-12-14-0001" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"blancNumber\": \"174505\",\n  \"reason\": \"Customer cancelled the policy\"\n}" },
+            "url": "{{baseUrl}}/api/broker/v1/annulment-requests"
+          }
+        },
+        { "name": "List annulment cards", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/annulment-requests" } }
+      ]
+    }
+  ]
+}
