@@ -1,0 +1,693 @@
+openapi: 3.0.3
+info:
+  title: InsuranceServer Broker API
+  version: "1.0"
+  description: |
+    Broker machine API. Authentication is an API key plus a registered IP/CIDR.
+    Policy numbers are office-issued and must not be sent by a broker.
+servers:
+  - url: https://your-server.example
+    description: Production
+  - url: http://127.0.0.1:5501
+    description: Local development
+security:
+  - ApiKeyAuth: []
+
+paths:
+  /api/broker/v1/ip:
+    get:
+      security: []
+      summary: The address the server sees (onboarding probe)
+      responses:
+        "200":
+          description: Resolved client address
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ip: { type: string, nullable: true }
+                  hint: { type: string }
+
+  /api/broker/v1/me:
+    get:
+      summary: Broker, key and scopes
+      responses:
+        "200":
+          description: Identity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  broker:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      name: { type: string }
+                      code: { type: string }
+                  key:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      label: { type: string }
+                      scopes:
+                        type: array
+                        items: { type: string }
+                  ip: { type: string }
+                  hidePrices: { type: boolean }
+
+  /api/broker/v1/order-types:
+    get:
+      summary: Standard/express fields and the flat fee
+      responses:
+        "200":
+          description: Schema
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderTypeSchema"
+
+  /api/broker/v1/order-types/vehicle-data:
+    get:
+      summary: Bulins option lists
+      responses:
+        "200":
+          description: Vehicle data
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /api/broker/v1/order-types/countries:
+    get:
+      summary: Country options
+      responses:
+        "200":
+          description: Countries
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /api/broker/v1/blancs:
+    get:
+      summary: Batches with used, reserved and available counts
+      responses:
+        "200":
+          description: Blanc summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlancSummary"
+
+  /api/broker/v1/blancs/available:
+    get:
+      summary: Next available blanc numbers
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        "200":
+          description: Available numbers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available:
+                    type: array
+                    items: { type: integer }
+                  count: { type: integer }
+                  truncated: { type: boolean }
+
+  /api/broker/v1/insurance-requests:
+    post:
+      summary: Create an insurance card
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InsuranceCardInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+                  expressFee:
+                    $ref: "#/components/schemas/Fee"
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+                  idempotentReplay: { type: boolean }
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      summary: List own insurance cards
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Cards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Request"
+
+  /api/broker/v1/insurance-requests/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CardId"
+    get:
+      summary: One insurance card
+      responses:
+        "200":
+          description: Card
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+        "404":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
+    put:
+      summary: Correct a pending card
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InsuranceCardInput"
+      responses:
+        "200":
+          description: Updated card
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+        "409":
+          $ref: "#/components/responses/Error"
+
+  /api/broker/v1/insurance-requests/{id}/resubmit:
+    post:
+      summary: Re-send a rejected card
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InsuranceCardInput"
+      responses:
+        "200":
+          description: Card back to pending
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+        "409":
+          $ref: "#/components/responses/Error"
+
+  /api/broker/v1/insurance-requests/{id}/cancel:
+    post:
+      summary: Withdraw a pending card
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      responses:
+        "200":
+          description: Card cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+
+  /api/broker/v1/insurance-requests/{id}/messages:
+    post:
+      summary: Message the office
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 5000 }
+      responses:
+        "200":
+          description: Updated card
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+
+  /api/broker/v1/insurance-requests/{id}/seen:
+    post:
+      summary: Acknowledge the office's answer
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      responses:
+        "200":
+          description: Seen
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /api/broker/v1/insurance-requests/{id}/finish:
+    post:
+      summary: Move an approved card to Finished
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      responses:
+        "200":
+          description: Updated card
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+
+  /api/broker/v1/insurance-requests/{id}/documents/{docId}:
+    get:
+      summary: Download a document (base64 JSON)
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+        - $ref: "#/components/parameters/DocumentId"
+      responses:
+        "200":
+          description: Document
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  document:
+                    $ref: "#/components/schemas/Document"
+
+  /api/broker/v1/annulment-requests:
+    post:
+      summary: Create an annulment card (Annulment tab)
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnulmentInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+        "409":
+          $ref: "#/components/responses/Error"
+    get:
+      summary: List own annulment cards
+      responses:
+        "200":
+          description: Cards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Request"
+
+  /api/broker/v1/annulment-requests/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CardId"
+    get:
+      summary: One annulment card
+      responses:
+        "200":
+          description: Card
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+
+  /api/broker/v1/annulment-requests/{id}/cancel:
+    post:
+      summary: Withdraw a pending annulment card
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      responses:
+        "200":
+          description: Card cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+
+  /api/broker/v1/annulment-requests/{id}/messages:
+    post:
+      summary: Message the office
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 5000 }
+      responses:
+        "200":
+          description: Updated card
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/Request"
+
+  /api/broker/v1/annulment-requests/{id}/documents/{docId}:
+    get:
+      summary: Download an annulment document
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+        - $ref: "#/components/parameters/DocumentId"
+      responses:
+        "200":
+          description: Document
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  document:
+                    $ref: "#/components/schemas/Document"
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+  parameters:
+    CardId:
+      in: path
+      name: id
+      required: true
+      schema: { type: integer }
+    DocumentId:
+      in: path
+      name: docId
+      required: true
+      schema: { type: integer }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        code: { type: string }
+        fields:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    Fee:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        amount: { type: number }
+        currency: { type: string, enum: [EUR] }
+        refundPolicy: { type: string }
+
+    Field:
+      type: object
+      additionalProperties: true
+      properties:
+        key: { type: string }
+        label: { type: string }
+        type: { type: string }
+        required: { type: boolean }
+        requiredIn:
+          type: array
+          items: { type: string }
+
+    OrderTypeSchema:
+      type: object
+      properties:
+        modes:
+          type: array
+          items:
+            type: object
+            properties:
+              value: { type: string, enum: [standard, express] }
+              label: { type: string }
+              hint: { type: string }
+              fee:
+                $ref: "#/components/schemas/Fee"
+        aliases:
+          type: object
+          properties:
+            normal: { type: string }
+        fields:
+          type: object
+          properties:
+            policy:
+              type: array
+              items:
+                $ref: "#/components/schemas/Field"
+            client:
+              type: array
+              items:
+                $ref: "#/components/schemas/Field"
+            car:
+              type: array
+              items:
+                $ref: "#/components/schemas/Field"
+        maxMessageLength: { type: integer }
+        vehicleDataEndpoint: { type: string }
+        countriesEndpoint: { type: string }
+
+    BlancSummary:
+      type: object
+      properties:
+        batches:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              rangeStart: { type: integer }
+              rangeEnd: { type: integer }
+              total: { type: integer }
+              used: { type: integer }
+              reserved: { type: integer }
+              available: { type: integer }
+        totals:
+          type: object
+          properties:
+            total: { type: integer }
+            used: { type: integer }
+            reserved: { type: integer }
+            available: { type: integer }
+
+    DocumentInput:
+      type: object
+      required: [filename, base64]
+      properties:
+        filename: { type: string }
+        mimeType: { type: string }
+        base64: { type: string }
+
+    Document:
+      type: object
+      properties:
+        id: { type: integer }
+        direction: { type: string, enum: [client, employee] }
+        filename: { type: string }
+        mimeType: { type: string }
+        size: { type: integer }
+        base64: { type: string }
+
+    InsuranceCardInput:
+      type: object
+      required: [carNumber, blancNumber, duration, vehicleType, startDate, documents]
+      properties:
+        orderType:
+          type: string
+          enum: [standard, express, normal]
+          default: standard
+        carNumber: { type: string, maxLength: 50 }
+        blancNumber: { type: integer }
+        duration:
+          type: string
+          enum: ["15 дена", "1 месец", "3 месеца"]
+        vehicleType:
+          type: string
+          enum: [Automobile, Motor, Bus, Trailer]
+        startDate: { type: string, format: date }
+        currency: { type: string, enum: [EUR] }
+        message: { type: string, maxLength: 2000 }
+        documents:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/DocumentInput"
+        express:
+          type: object
+          additionalProperties: true
+          description: Express facts; flattened top-level keys are also accepted.
+
+    AnnulmentInput:
+      type: object
+      required: [blancNumber, reason]
+      properties:
+        blancNumber: { type: string }
+        reason: { type: string, maxLength: 20000 }
+        documents:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/DocumentInput"
+
+    Request:
+      type: object
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [insurance, annulment] }
+        status:
+          type: string
+          enum: [pending, approved, rejected, cancelled, expired]
+        orderType: { type: string, enum: [standard, express] }
+        isExpress: { type: boolean }
+        expiresAt: { type: string, nullable: true }
+        expressData:
+          type: object
+          nullable: true
+          additionalProperties: true
+        fields:
+          type: object
+          properties:
+            carNumber: { type: string, nullable: true }
+            policyNumber: { type: string, nullable: true }
+            blancNumber: { type: integer, nullable: true }
+            duration: { type: string, nullable: true }
+            vehicleType: { type: string, nullable: true }
+            startDate: { type: string, nullable: true }
+            currency: { type: string, nullable: true }
+        targetBlancNumber: { type: string, nullable: true }
+        insuranceBlancNumber: { type: string, nullable: true }
+        rejection:
+          type: object
+          nullable: true
+          additionalProperties: true
+        lastMessage:
+          type: object
+          nullable: true
+          additionalProperties: true
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/Document"
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        unreadForBroker: { type: boolean }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+
+
+
