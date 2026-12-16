@@ -368,8 +368,12 @@ GET    /brokers/:id/api-events?limit=100
 
 The plaintext key is returned once by the POST. A key is unusable until at least
 one IP/CIDR is registered for its broker (default deny). The server's
-`TRUSTED_PROXY_IPS` must list Hostinger's proxy addresses/ranges so
-`X-Forwarded-For` is trusted; otherwise the socket address is used.
+`TRUSTED_PROXY_IPS` must list the address the app sees as its proxy hop
+(Hostinger's LiteSpeed connector reaches Node on `127.0.0.1`): from that peer
+the proxy's `X-Real-IP` wins and, without it, the last `X-Forwarded-For` entry
+is used - earlier entries were supplied by the caller and may be spoofed. From
+any other socket address the socket itself is the answer. `GET /api/broker/v1/ip`
+prints the address the resolver picked, so a broker can check it.
 
 ## Versioning and docs
 
