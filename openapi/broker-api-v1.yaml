@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: InsuranceServer Broker API
-  version: "1.0"
+  version: "1.1"
   description: |
     Broker machine API. Authentication is an API key plus a registered IP/CIDR.
     Policy numbers are office-issued and must not be sent by a broker.
@@ -351,6 +351,17 @@ paths:
   /api/broker/v1/annulment-requests:
     post:
       summary: Create an annulment card (Annulment tab)
+      description: |
+        Asks the office to annul one of the key's own live border policies. The
+        card goes straight to the office Annulment tab, where an admin decides
+        the annulment tax and who is at fault; it never appears on the request
+        dashboard and it never expires.
+
+        `documents` is optional: up to 5 files, 10 MB each, pictures or PDFs. A
+        picture is stored as it arrived and a PDF is stored as its page
+        pictures, so the office always receives pictures. The office sees them
+        on the card; download one with
+        `GET /annulment-requests/{id}/documents/{docId}`.
       parameters:
         - in: header
           name: Idempotency-Key
@@ -463,6 +474,66 @@ paths:
                   document:
                     $ref: "#/components/schemas/Document"
 
+  /api/broker/v1/history:
+    get:
+      summary: Accounting history of a period (policies and open cards)
+      description: |
+        Every policy of the key's broker created in the period, plus the cards of
+        the period that have not become a policy yet (pending, rejected,
+        cancelled, expired). Read-only and scoped to the key's broker. Dates are
+        DD-MM-YYYY; `date` and `cancelledAt` are ISO 8601 instants. Paging
+        walks the whole period and `pagination.total` is the true filtered
+        count; the 5 000-row cap applies per request, not per period. Requires
+        the `insurance-requests:read` scope.
+      parameters:
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, approved, rejected, cancelled, expired, annulment_requested, annulled]
+        - in: query
+          name: channel
+          schema: { type: string, enum: [email, api, client] }
+      responses:
+        "200":
+          description: History page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryPage"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+
+  /api/broker/v1/balance:
+    get:
+      summary: Balance, period totals, invoices and payments
+      description: |
+        The read-only money view for reconciliation. `balance` is signed:
+        negative means the broker owes the office, positive is credit in its
+        favour. Dates are DD-MM-YYYY. Requires the `balance:read` scope.
+      parameters:
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Balance summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceSummary"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -470,6 +541,36 @@ components:
       in: header
       name: X-Api-Key
   parameters:
+    FromDate:
+      in: query
+      name: from
+      description: |
+        First day of the period. DD-MM-YYYY (YYYY-MM-DD is also accepted).
+        Defaults to 30 days before `to`.
+      schema:
+        type: string
+        example: "01-12-2026"
+        pattern: '^(\d{2}-\d{2}-\d{4}|\d{4}-\d{2}-\d{2})$'
+    ToDate:
+      in: query
+      name: to
+      description: |
+        Last day of the period, inclusive, DD-MM-YYYY. Defaults to today. The
+        period may not be longer than 366 days (`PERIOD_TOO_LONG`).
+      schema:
+        type: string
+        example: "16-12-2026"
+        pattern: '^(\d{2}-\d{2}-\d{4}|\d{4}-\d{2}-\d{2})$'
+    Page:
+      in: query
+      name: page
+      description: 1-based page number.
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      in: query
+      name: limit
+      description: Rows per page.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
     CardId:
       in: path
       name: id
@@ -637,6 +738,10 @@ components:
         documents:
           type: array
           maxItems: 5
+          description: |
+            Photos (or PDFs, stored as their page pictures) that explain the
+            annulment. Optional; the office sees them on the card in the
+            Annulment tab, next to the reason.
           items:
             $ref: "#/components/schemas/DocumentInput"
 
@@ -687,6 +792,158 @@ components:
         unreadForBroker: { type: boolean }
         createdAt: { type: string }
         updatedAt: { type: string }
+
+    Period:
+      type: object
+      properties:
+        from: { type: string, example: "01-12-2026" }
+        to: { type: string, example: "16-12-2026" }
+
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        pages: { type: integer }
+        hasMore: { type: boolean }
+
+    PolicyHistoryEntry:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date-time
+          description: When the request was filed (the card's createdAt, else the policy creation date).
+        policyNumber: { type: string, nullable: true }
+        blancNumber: { type: integer, nullable: true }
+        carNumber: { type: string, nullable: true }
+        vehicleType: { type: string, nullable: true, enum: [Automobile, Motor, Bus, Trailer] }
+        duration:
+          type: string
+          nullable: true
+          enum: ["15 \u0434\u0435\u043d\u0430", "1 \u043c\u0435\u0441\u0435\u0446", "3 \u043c\u0435\u0441\u0435\u0446\u0430"]
+        startDate: { type: string, nullable: true, example: "15-12-2026" }
+        endDate: { type: string, nullable: true, description: "Start date plus the duration, DD-MM-YYYY.", example: "14-01-2027" }
+        orderType: { type: string, enum: [standard, express] }
+        channel:
+          type: string
+          enum: [email, api, client]
+          description: email = the request came by e-mail, api = an API card, client = a BrokerClient card.
+        requestedBy:
+          type: string
+          nullable: true
+          description: |
+            Who asked: the e-mail sender for an e-mail policy, the BrokerClient
+            account for a client card, or the API key PREFIX (never the key)
+            for an API card. Null on a policy created before the sender was
+            recorded.
+        price: { type: number, nullable: true }
+        expressFee: { type: number, nullable: true }
+        currency: { type: string, nullable: true, enum: [EUR] }
+        payment: { type: string, nullable: true, enum: [broker, client] }
+        status:
+          type: string
+          enum: [pending, approved, rejected, cancelled, expired, annulment_requested, annulled]
+        cancelledAt: { type: string, format: date-time, nullable: true }
+
+    HistoryPage:
+      type: object
+      properties:
+        period:
+          $ref: "#/components/schemas/Period"
+        policies:
+          type: array
+          items:
+            $ref: "#/components/schemas/PolicyHistoryEntry"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+        pricesHidden: { type: boolean }
+        truncated:
+          type: boolean
+          description: |
+            Always false. The 5 000-row cap is per request, not per period:
+            every policy and card of the period is reachable through paging.
+            Kept for compatibility.
+
+    Invoice:
+      type: object
+      properties:
+        number: { type: integer, description: The bill id (the invoice number). }
+        date: { type: string, nullable: true, example: "15-12-2026" }
+        periodFrom: { type: string, example: "01-12-2026" }
+        periodTo: { type: string, example: "14-12-2026" }
+        amount: { type: number, nullable: true }
+        outstanding: { type: number, nullable: true }
+        currency: { type: string, enum: [EUR] }
+        paid: { type: boolean }
+        paidAt: { type: string, nullable: true, example: "16-12-2026" }
+        dueDate: { type: string, nullable: true, description: "The last day the bill may be paid (payment schedule grace day).", example: "17-12-2026" }
+        policyCount: { type: integer }
+        status: { type: string, enum: [open, paid] }
+
+    Payment:
+      type: object
+      properties:
+        date: { type: string, example: "16-12-2026" }
+        amount: { type: number }
+        currency: { type: string, enum: [EUR] }
+        method: { type: string, enum: [increase, handover] }
+        description: { type: string }
+        billId: { type: integer, nullable: true }
+
+    BalanceSummary:
+      type: object
+      properties:
+        period:
+          $ref: "#/components/schemas/Period"
+        balance:
+          type: number
+          nullable: true
+          description: |
+            Signed. Negative = the broker owes the office, positive = credit
+            in the broker's favour. Null when the key or broker hides prices.
+        balanceAsOf: { type: string, format: date-time }
+        currency: { type: string, enum: [EUR] }
+        totalIssued:
+          type: number
+          nullable: true
+          description: |
+            The policies of the period at their effective charge: a live policy
+            at its price, an annulled one at its annulment fee only when the
+            broker was at fault (the same rule as the balance).
+        totalExpressFees: { type: number, nullable: true }
+        totalPaid: { type: number }
+        lastPayment:
+          type: object
+          nullable: true
+          properties:
+            date: { type: string }
+            amount: { type: number }
+            currency: { type: string }
+            method: { type: string, enum: [increase, handover] }
+            description: { type: string }
+        policyCount: { type: integer }
+        annulledCount: { type: integer }
+        invoices:
+          type: array
+          items:
+            $ref: "#/components/schemas/Invoice"
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+        pagination:
+          type: object
+          properties:
+            page: { type: integer }
+            limit: { type: integer }
+            totalInvoices: { type: integer }
+            totalPayments: { type: integer }
+            hasMoreInvoices: { type: boolean }
+            hasMorePayments: { type: boolean }
+            hasMore: { type: boolean }
+        pricesHidden: { type: boolean }
 
 
 

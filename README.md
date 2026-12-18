@@ -12,6 +12,9 @@ office issues, and receive the documents the office attaches.
 - **Authentication:** `X-Api-Key: brapi_...`
 - **Network:** IP/CIDR registration is mandatory (default deny)
 - **Policy numbers:** office-issued; the API refuses a broker-supplied one
+- **Accounting:** read-only `GET /api/broker/v1/history` and
+  `GET /api/broker/v1/balance` for reconciliation (period `from`/`to`, `page` and
+  `limit`; the balance needs the `balance:read` scope)
 
 ### Documentation
 
@@ -77,7 +80,11 @@ pending/rejected -> expired   the 24-hour window closed
 
 An annulment request is created with `POST /api/broker/v1/annulment-requests`.
 It goes straight to the office **Annulment tab**, not the request dashboard.
-The admin's decision attaches the credit note/documents to the card.
+Photos of the reason (a repossessed car, a cancelled registration, the return
+receipt) may be attached in `documents` — up to 5 files, 10 MB each, pictures or
+a PDF that the server stores as its page pictures. The office sees them on the
+card in the Annulment tab, and the admin's decision attaches the credit
+note/documents to the card. An annulment card never expires.
 
 ### Security
 

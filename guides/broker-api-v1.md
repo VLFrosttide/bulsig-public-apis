@@ -11,6 +11,9 @@ from the interactive office and BrokerClient sessions.
 - Network: **IP registration is mandatory**. A key is unusable until the office
   registers the client's IP/CIDR. A request from any other address is refused
   with `403 IP_NOT_ALLOWED`.
+- Dates: date-only fields are `DD-MM-YYYY` (`15-12-2026`). Timestamps
+  (`createdAt`, `date`, `cancelledAt`, ...) are ISO 8601 UTC instants. The period
+  filters also accept `YYYY-MM-DD`.
 
 > Policy numbers are issued by the office when the policy is registered. A
 > broker must not send one, and the API refuses it.
@@ -42,7 +45,7 @@ Additional scopes:
 | `insurance-requests:express` | create an express order |
 | `annulment-requests:read` | list/read annulment cards |
 | `annulment-requests:write` | create/cancel/message an annulment card |
-| `balance:read` | reserved for a future balance endpoint |
+| `balance:read` | read the balance, invoices and payments (`GET /balance`) |
 
 A missing scope answers `403 SCOPE_REQUIRED`.
 
@@ -73,6 +76,8 @@ A missing scope answers `403 SCOPE_REQUIRED`.
 | POST | `/annulment-requests/:id/cancel` | Withdraw a pending annulment card |
 | POST | `/annulment-requests/:id/messages` | Message the office |
 | GET | `/annulment-requests/:id/documents/:docId` | Download a document |
+| GET | `/history?from=&to=&page=&limit=` | Accounting history of a period (policies and open cards) |
+| GET | `/balance?from=&to=&page=&limit=` | Balance, period totals, invoices and payments |
 
 ## Order types: standard and express
 
@@ -251,7 +256,13 @@ Idempotency-Key: annul-2026-12-14-0001
 {
   "blancNumber": "174505",
   "reason": "Customer cancelled the policy",
-  "documents": []
+  "documents": [
+    {
+      "filename": "returned-policy.jpg",
+      "mimeType": "image/jpeg",
+      "base64": "<base64 of the photo>"
+    }
+  ]
 }
 ```
 
@@ -260,15 +271,22 @@ Rules:
 - The policy must exist, belong to the key's broker, be live, be a `border`
   policy, and have no annulment already waiting.
 - `reason` is required.
-- The card sets the policy's `AnnulPending`/`AnnulRequestId`; the admin sees it in
-  the Annulment tab.
+- `documents` is optional: up to 5 files, 10 MB each, **pictures or PDFs**. A
+  picture is stored as it arrived and a PDF becomes its page pictures, so the
+  office receives pictures it can open. They are the card's `client` documents
+  and are listed in `GET /annulment-requests/:id`; download one with
+  `GET /annulment-requests/:id/documents/:docId`.
+- The card sets the policy's `AnnulPending`/`AnnulRequestId`; the admin sees the
+  card - its reason and its photos - in the Annulment tab.
+- The card **never expires**: it waits for the admin's decision (and the policy
+  stays `AnnulPending`) however long that takes.
 - On approval, the policy is annulled with the office employee as `AnnulBy` and
   the office time as `AnnulDate`. The admin can attach the credit note/document.
 - On refusal, the card is rejected with the admin's message, a `rejection.code`
-  and documents; the broker can read it for 24 hours.
+  and the admin's documents. `POST /annulment-requests/:id/cancel` withdraws a
+  pending card and clears the policy's flag.
 - The express service fee is **not refunded** on annulment unless the office is
   at fault. It is refunded if the policy is deleted or the fee is voided.
-- Pending annulment cards expire after 24 hours; the policy flag is cleared.
 
 ## Blancs
 
@@ -321,6 +339,162 @@ EXPRESS_FEE_AMOUNT=0.00
 - **Deletion:** the fee is refunded.
 - The bill line carries the fee in `expressFee`; the bill total includes it.
 
+## Policy history (accounting)
+
+```http
+GET /api/broker/v1/history?from=01-12-2026&to=16-12-2026&page=1&limit=50
+X-Api-Key: brapi_...
+```
+
+The read-only accounting twin of the History tab. It returns every policy of the
+key's broker created in the period **and** the cards of the period that have not
+become a policy yet, so a broker can reconcile what it asked for and not only
+what the office issued. Scope: `insurance-requests:read` (already in the default
+set).
+
+```json
+{
+  "period": { "from": "01-12-2026", "to": "16-12-2026" },
+  "policies": [
+    {
+      "date": "2026-12-13T09:00:00.000Z",
+      "policyNumber": "26123456",
+      "blancNumber": 174505,
+      "carNumber": "CB1234AB",
+      "vehicleType": "Automobile",
+      "duration": "1 месец",
+      "startDate": "15-12-2026",
+      "endDate": "14-01-2027",
+      "orderType": "express",
+      "channel": "client",
+      "requestedBy": "brokeruser",
+      "price": 85.5,
+      "expressFee": 5,
+      "currency": "EUR",
+      "payment": "broker",
+      "status": "approved",
+      "cancelledAt": null
+    }
+  ],
+  "pagination": { "page": 1, "limit": 50, "total": 1, "pages": 1, "hasMore": false },
+  "pricesHidden": false,
+  "truncated": false
+}
+```
+
+| Field | Notes |
+|---|---|
+| `date` | When the request was filed: the card's `createdAt`, else the policy creation date |
+| `policyNumber` | `null` while the card has not become a policy |
+| `duration` | `15 дена` / `1 месец` / `3 месеца` |
+| `startDate` / `endDate` | `DD-MM-YYYY`; `endDate` = start + duration |
+| `orderType` | `standard` / `express` |
+| `channel` | `email` (the request came by e-mail), `api` (an API card), `client` (a BrokerClient card) |
+| `requestedBy` | The e-mail sender, the BrokerClient account, or the **API key prefix** (`brapi_Ab12Cd`) - never the key. `null` on a policy created before the sender was recorded |
+| `payment` | `broker` (paid from the broker balance) / `client` |
+| `status` | `approved` = a valid policy, `annulled` = cancelled, `annulment_requested`, or the card's `pending` / `rejected` / `cancelled` / `expired` |
+| `cancelledAt` | When the policy was annulled (or the card cancelled) |
+
+Rules:
+
+- The period is inclusive. `to` defaults to today, `from` to 30 days before `to`,
+  and the range may not exceed **366 days** (`PERIOD_TOO_LONG`). An impossible or
+  reversed date answers `INVALID_PERIOD`.
+- `page` starts at 1; `limit` defaults to 50 and is capped at 200.
+  `pagination.total` counts the rows after the optional `status`/`channel`
+  filters of the same names.
+- Rows are newest first and `pagination.total` counts every row of the period
+  after the `status`/`channel` filters. The 5 000-row cap is **per request**,
+  not per period: paging walks the whole period, so `truncated` is always
+  `false` (kept for compatibility).
+- A key (or broker) with `hidePrices` gets `price`, `expressFee` and `currency`
+  as `null` with `pricesHidden: true`, like the rest of the API.
+- `GET /api/broker/v1/policies` is the plain History tab list (its own `dateFrom`,
+  `dateTo`, `limit`, `offset` filters) and stays available.
+
+## Balance and invoices
+
+```http
+GET /api/broker/v1/balance?from=01-12-2026&to=16-12-2026
+X-Api-Key: brapi_...
+```
+
+Requires the `balance:read` scope (not in the default set - ask the office to
+add it to the key). Read-only: nothing here changes a balance, a bill or a
+payment.
+
+```json
+{
+  "period": { "from": "01-12-2026", "to": "16-12-2026" },
+  "balance": -120.5,
+  "balanceAsOf": "2026-12-16T18:00:00.000Z",
+  "currency": "EUR",
+  "totalIssued": 95.5,
+  "totalExpressFees": 5,
+  "totalPaid": 200,
+  "lastPayment": {
+    "date": "16-12-2026",
+    "amount": 200,
+    "currency": "EUR",
+    "method": "increase",
+    "description": "Top-up"
+  },
+  "policyCount": 2,
+  "annulledCount": 1,
+  "invoices": [
+    {
+      "number": 5,
+      "date": "15-12-2026",
+      "periodFrom": "01-12-2026",
+      "periodTo": "14-12-2026",
+      "amount": 95.5,
+      "outstanding": 95.5,
+      "currency": "EUR",
+      "paid": false,
+      "paidAt": null,
+      "dueDate": "17-12-2026",
+      "policyCount": 2,
+      "status": "open"
+    }
+  ],
+  "payments": [
+    {
+      "date": "16-12-2026",
+      "amount": 200,
+      "currency": "EUR",
+      "method": "increase",
+      "description": "Top-up",
+      "billId": 5
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 50,
+    "totalInvoices": 1,
+    "totalPayments": 1,
+    "hasMoreInvoices": false,
+    "hasMorePayments": false,
+    "hasMore": false
+  },
+  "pricesHidden": false
+}
+```
+
+- **`balance` is signed: negative = the broker owes the office, positive = credit
+  in the broker's favour.** It is the stored figure the broker's dashboard shows.
+- `totalIssued` sums the period's policies at their effective charge (a live
+  policy at its price, an annulled one at its annulment fee only when the broker
+  was at fault) - the same rule the balance uses, so a period reconciles.
+- `totalPaid` is the money recorded as handed over in the period;
+  `lastPayment` is the newest payment of any period.
+- `invoices[]` are the bills whose period overlaps the asked one. `number` is the
+  invoice number, `dueDate` the last day it may be paid before the cut-off.
+- `payments[]` and `invoices[]` are paged together (`page`/`limit`); each list
+  carries its own total in `pagination`.
+- A `hidePrices` key gets `balance`, `totalIssued`, `totalExpressFees` and the
+  invoice `amount`/`outstanding` as `null` with `pricesHidden: true`; its own
+  payments stay visible.
+
 ## Errors
 
 Errors use `{ "error": "human text", "code": "MACHINE_CODE" }`. Validation errors
@@ -328,7 +502,7 @@ also carry `fields: [{ field, message }]`.
 
 | HTTP | Codes |
 |---|---|
-| 400 | `VALIDATION_ERROR`, `POLICY_NUMBER_ISSUED_BY_OFFICE`, `CURRENCY_MUST_BE_EUR`, `IDEMPOTENCY_KEY_REQUIRED`, `FILES_REQUIRED`, `BLANC_REQUIRED`, `REASON_REQUIRED`, `KIND_NOT_ANNULLABLE` |
+| 400 | `VALIDATION_ERROR`, `POLICY_NUMBER_ISSUED_BY_OFFICE`, `CURRENCY_MUST_BE_EUR`, `IDEMPOTENCY_KEY_REQUIRED`, `FILES_REQUIRED`, `DOCUMENT_INVALID`, `BLANC_REQUIRED`, `REASON_REQUIRED`, `REASON_TOO_LONG`, `KIND_NOT_ANNULLABLE`, `INVALID_PERIOD`, `PERIOD_TOO_LONG` |
 | 401 | `MISSING_API_KEY`, `INVALID_API_KEY` |
 | 403 | `KEY_REVOKED`, `KEY_EXPIRED`, `BROKER_DELETED`, `IP_NOT_ALLOWED`, `SCOPE_REQUIRED`, `EXPRESS_NOT_ALLOWED`, `POLICY_NOT_YOURS` |
 | 404 | `CARD_NOT_FOUND`, `POLICY_NOT_FOUND`, `DOCUMENT_NOT_FOUND` |

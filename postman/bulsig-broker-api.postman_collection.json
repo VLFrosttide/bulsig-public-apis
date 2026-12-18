@@ -6,7 +6,9 @@
   },
   "variable": [
     { "key": "baseUrl", "value": "https://your-server.example" },
-    { "key": "apiKey", "value": "brapi_replace_me" }
+    { "key": "apiKey", "value": "brapi_replace_me" },
+    { "key": "from", "value": "01-12-2026" },
+    { "key": "to", "value": "16-12-2026" }
   ],
   "item": [
     {
@@ -56,11 +58,18 @@
               { "key": "Idempotency-Key", "value": "annul-2026-12-14-0001" },
               { "key": "Content-Type", "value": "application/json" }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"blancNumber\": \"174505\",\n  \"reason\": \"Customer cancelled the policy\"\n}" },
+            "body": { "mode": "raw", "raw": "{\n  \"blancNumber\": \"174505\",\n  \"reason\": \"Customer cancelled the policy\",\n  \"documents\": []\n}" },
             "url": "{{baseUrl}}/api/broker/v1/annulment-requests"
           }
         },
         { "name": "List annulment cards", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/annulment-requests" } }
+      ]
+    },
+    {
+      "name": "Accounting",
+      "item": [
+        { "name": "History (period)", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/history?from={{from}}&to={{to}}&page=1&limit=50" } },
+        { "name": "Balance and invoices (period)", "request": { "method": "GET", "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }], "url": "{{baseUrl}}/api/broker/v1/balance?from={{from}}&to={{to}}&page=1&limit=50" } }
       ]
     }
   ]

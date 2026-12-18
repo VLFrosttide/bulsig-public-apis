@@ -1,0 +1,46 @@
+{
+  "period": { "from": "01-12-2026", "to": "16-12-2026" },
+  "policies": [
+    {
+      "date": "2026-12-13T09:00:00.000Z",
+      "policyNumber": "26123456",
+      "blancNumber": 174505,
+      "carNumber": "CB1234AB",
+      "vehicleType": "Automobile",
+      "duration": "1 месец",
+      "startDate": "15-12-2026",
+      "endDate": "14-01-2027",
+      "orderType": "express",
+      "channel": "api",
+      "requestedBy": "brapi_Ab12Cd",
+      "price": 85.5,
+      "expressFee": 5,
+      "currency": "EUR",
+      "payment": "broker",
+      "status": "approved",
+      "cancelledAt": null
+    },
+    {
+      "date": "2026-12-14T08:15:00.000Z",
+      "policyNumber": "26123499",
+      "blancNumber": 174600,
+      "carNumber": "PB9999XX",
+      "vehicleType": "Motor",
+      "duration": "15 дена",
+      "startDate": "15-12-2026",
+      "endDate": "30-12-2026",
+      "orderType": "standard",
+      "channel": "email",
+      "requestedBy": "ivan@broker.bg",
+      "price": 40,
+      "expressFee": 0,
+      "currency": "EUR",
+      "payment": "broker",
+      "status": "annulled",
+      "cancelledAt": "2026-12-16T10:00:00.000Z"
+    }
+  ],
+  "pagination": { "page": 1, "limit": 50, "total": 2, "pages": 1, "hasMore": false },
+  "pricesHidden": false,
+  "truncated": false
+}

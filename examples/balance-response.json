@@ -1,0 +1,54 @@
+{
+  "period": { "from": "01-12-2026", "to": "16-12-2026" },
+  "balance": -120.5,
+  "balanceAsOf": "2026-12-16T18:00:00.000Z",
+  "currency": "EUR",
+  "totalIssued": 95.5,
+  "totalExpressFees": 5,
+  "totalPaid": 200,
+  "lastPayment": {
+    "date": "16-12-2026",
+    "amount": 200,
+    "currency": "EUR",
+    "method": "increase",
+    "description": "Top-up"
+  },
+  "policyCount": 2,
+  "annulledCount": 1,
+  "invoices": [
+    {
+      "number": 5,
+      "date": "15-12-2026",
+      "periodFrom": "01-12-2026",
+      "periodTo": "14-12-2026",
+      "amount": 95.5,
+      "outstanding": 95.5,
+      "currency": "EUR",
+      "paid": false,
+      "paidAt": null,
+      "dueDate": "17-12-2026",
+      "policyCount": 2,
+      "status": "open"
+    }
+  ],
+  "payments": [
+    {
+      "date": "16-12-2026",
+      "amount": 200,
+      "currency": "EUR",
+      "method": "increase",
+      "description": "Top-up",
+      "billId": 5
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 50,
+    "totalInvoices": 1,
+    "totalPayments": 1,
+    "hasMoreInvoices": false,
+    "hasMorePayments": false,
+    "hasMore": false
+  },
+  "pricesHidden": false
+}

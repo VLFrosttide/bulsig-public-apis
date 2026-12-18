@@ -1,5 +1,11 @@
 {
   "blancNumber": "174505",
   "reason": "Customer cancelled the policy",
-  "documents": []
+  "documents": [
+    {
+      "filename": "returned-policy.jpg",
+      "mimeType": "image/jpeg",
+      "base64": "<base64 of the photo>"
+    }
+  ]
 }
